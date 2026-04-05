@@ -417,6 +417,108 @@
     .empty-icon { font-size: 48px; margin-bottom: 12px; }
     .empty p { font-size: 14px; line-height: 1.6; }
 
+    /* ===== PIN LOCK ===== */
+    #pinLock {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+      gap: 0;
+    }
+    #pinLock.hidden { display: none; }
+
+    .pin-icon { font-size: 52px; margin-bottom: 16px; }
+
+    .pin-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .pin-sub {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 36px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .pin-dots {
+      display: flex;
+      gap: 18px;
+      margin-bottom: 12px;
+    }
+
+    .pin-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: transparent;
+      transition: all 0.15s;
+    }
+    .pin-dot.filled {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .pin-dot.error {
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .pin-error {
+      font-size: 13px;
+      color: var(--danger);
+      height: 20px;
+      margin-bottom: 28px;
+      text-align: center;
+    }
+
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%      { transform: translateX(-8px); }
+      40%      { transform: translateX(8px); }
+      60%      { transform: translateX(-6px); }
+      80%      { transform: translateX(6px); }
+    }
+    .shake { animation: shake 0.35s ease; }
+
+    .pin-pad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      width: 100%;
+      max-width: 280px;
+    }
+
+    .pin-key {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 22px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .pin-key:active {
+      background: var(--surface2);
+      transform: scale(0.92);
+    }
+    .pin-key.del { font-size: 18px; }
+    .pin-key.empty { border-color: transparent; background: transparent; pointer-events: none; }
+
     /* ===== CONFIRM DIALOG ===== */
     .confirm-overlay {
       display: none;
@@ -445,6 +547,34 @@
   </style>
 </head>
 <body>
+
+<!-- PIN Lock Screen -->
+<div id="pinLock">
+  <div class="pin-icon">🔒</div>
+  <div class="pin-title" id="pinTitle">PINを入力</div>
+  <div class="pin-sub" id="pinSub">バケットリストのロックを解除</div>
+  <div class="pin-dots" id="pinDots">
+    <div class="pin-dot"></div>
+    <div class="pin-dot"></div>
+    <div class="pin-dot"></div>
+    <div class="pin-dot"></div>
+  </div>
+  <div class="pin-error" id="pinError"></div>
+  <div class="pin-pad">
+    <button class="pin-key" data-k="1">1</button>
+    <button class="pin-key" data-k="2">2</button>
+    <button class="pin-key" data-k="3">3</button>
+    <button class="pin-key" data-k="4">4</button>
+    <button class="pin-key" data-k="5">5</button>
+    <button class="pin-key" data-k="6">6</button>
+    <button class="pin-key" data-k="7">7</button>
+    <button class="pin-key" data-k="8">8</button>
+    <button class="pin-key" data-k="9">9</button>
+    <div class="pin-key empty"></div>
+    <button class="pin-key" data-k="0">0</button>
+    <button class="pin-key del" id="pinDel">⌫</button>
+  </div>
+</div>
 
 <header>
   <h1>🎯 <span>100</span> Bucket List</h1>
@@ -493,6 +623,121 @@
 </div>
 
 <script>
+// ===== PIN LOCK =====
+(function () {
+  const PIN_KEY = 'bl_pin';
+  const PHASE_CHECK = 'check';
+  const PHASE_SET1  = 'set1';
+  const PHASE_SET2  = 'set2';
+
+  let phase   = localStorage.getItem(PIN_KEY) ? PHASE_CHECK : PHASE_SET1;
+  let entered = '';
+  let first   = '';
+
+  const lock    = document.getElementById('pinLock');
+  const title   = document.getElementById('pinTitle');
+  const sub     = document.getElementById('pinSub');
+  const dotsEl  = document.getElementById('pinDots');
+  const errorEl = document.getElementById('pinError');
+
+  function setPhase(p) {
+    phase   = p;
+    entered = '';
+    errorEl.textContent = '';
+    if (p === PHASE_CHECK) {
+      title.textContent = 'PINを入力';
+      sub.textContent   = 'バケットリストのロックを解除';
+    } else if (p === PHASE_SET1) {
+      title.textContent = 'PINを設定';
+      sub.textContent   = '4桁の数字を入力してください';
+    } else {
+      title.textContent = 'PINを確認';
+      sub.textContent   = 'もう一度入力してください';
+    }
+    updateDots();
+  }
+
+  function updateDots() {
+    dotsEl.querySelectorAll('.pin-dot').forEach((d, i) => {
+      d.classList.toggle('filled', i < entered.length);
+      d.classList.remove('error');
+    });
+  }
+
+  function doShakeError(msg) {
+    errorEl.textContent = msg;
+    dotsEl.querySelectorAll('.pin-dot').forEach(d => {
+      d.classList.remove('filled');
+      d.classList.add('error');
+    });
+    dotsEl.classList.remove('shake');
+    void dotsEl.offsetWidth;
+    dotsEl.classList.add('shake');
+    setTimeout(() => {
+      entered = '';
+      dotsEl.querySelectorAll('.pin-dot').forEach(d => d.classList.remove('error'));
+      updateDots();
+    }, 400);
+  }
+
+  function hashPin(pin) {
+    // Simple obfuscation — not cryptographic, but hides raw PIN from casual view
+    let h = 0;
+    for (let i = 0; i < pin.length; i++) {
+      h = (Math.imul(31, h) + pin.charCodeAt(i)) | 0;
+    }
+    return h.toString(16) + pin.length;
+  }
+
+  function onDigit(k) {
+    if (entered.length >= 4) return;
+    entered += k;
+    updateDots();
+    if (entered.length === 4) setTimeout(submit, 80);
+  }
+
+  function onDel() {
+    entered = entered.slice(0, -1);
+    errorEl.textContent = '';
+    updateDots();
+  }
+
+  function submit() {
+    if (phase === PHASE_CHECK) {
+      if (hashPin(entered) === localStorage.getItem(PIN_KEY)) {
+        lock.classList.add('hidden');
+      } else {
+        doShakeError('PINが違います');
+      }
+    } else if (phase === PHASE_SET1) {
+      first = entered;
+      setPhase(PHASE_SET2);
+    } else {
+      if (entered === first) {
+        localStorage.setItem(PIN_KEY, hashPin(entered));
+        lock.classList.add('hidden');
+      } else {
+        doShakeError('PINが一致しません。最初からやり直してください');
+        setTimeout(() => setPhase(PHASE_SET1), 500);
+      }
+    }
+  }
+
+  document.querySelectorAll('.pin-key[data-k]').forEach(btn => {
+    btn.addEventListener('click', () => onDigit(btn.dataset.k));
+  });
+  document.getElementById('pinDel').addEventListener('click', onDel);
+
+  // Physical keyboard support
+  document.addEventListener('keydown', e => {
+    if (lock.classList.contains('hidden')) return;
+    if (e.key >= '0' && e.key <= '9') onDigit(e.key);
+    if (e.key === 'Backspace') onDel();
+  });
+
+  setPhase(phase);
+})();
+
 // ===== DATA =====
 const EMOJIS = ['🌍','✈️','🏔️','🏖️','🎯','🎨','📚','🎵','🍜','🍣','🏋️','🚴','🎭','🎬','💻','🌸','🦁','🚀','💎','🌈','🏠','❤️','🎪','🔥','⭐','🏆','🌙','🎁','🌿','🎸'];
 
