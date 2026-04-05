@@ -1,0 +1,20 @@
+{
+  "name": "100 Bucket List",
+  "short_name": "Bucket List",
+  "description": "私だけの100のやりたいことリスト",
+  "start_url": "/goal-tracker/",
+  "scope": "/goal-tracker/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f0f13",
+  "theme_color": "#6c63ff",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
